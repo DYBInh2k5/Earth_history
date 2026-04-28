@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trái Đất 3D - Khám Phá Lịch Sử Các Quốc Gia</title>
+    <script src="//unpkg.com/globe.gl"></script>
+    <style>
+        body { margin: 0; background: #000; color: #fff; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; overflow: hidden; }
+        
+        #globeViz { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+
+        .ui-panel {
+            position: absolute;
+            z-index: 10;
+            background: rgba(10, 10, 30, 0.85);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(0, 255, 136, 0.3);
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 0 20px rgba(0, 255, 136, 0.2);
+        }
+
+        .left-panel {
+            top: 20px;
+            left: 20px;
+            width: 320px;
+            bottom: 20px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .right-panel {
+            top: 20px;
+            right: 20px;
+            width: 400px;
+            max-height: calc(100vh - 40px);
+            overflow-y: auto;
+            display: none;
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+
+        h1 { font-size: 1.5rem; margin: 0 0 15px 0; color: #00ff88; text-align: center; }
+        
+        .search-box {
+            width: 100%;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(0, 255, 136, 0.3);
+            border-radius: 8px;
+            color: #fff;
+            margin-bottom: 15px;
+            outline: none;
+        }
+
+        .country-list {
+            flex-grow: 1;
+            overflow-y: auto;
+            margin-top: 10px;
+        }
+
+        .country-item {
+            padding: 12px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .country-item:hover {
+            background: rgba(0, 255, 136, 0.1);
+            padding-left: 20px;
+        }
+
+        .country-flag { font-size: 1.5rem; }
+
+        .history-content { line-height: 1.6; font-size: 0.95rem; }
+        .history-content h2 { color: #00ff88; font-size: 1.4rem; margin-top: 0; }
+        .history-content h3 { color: #4fc3f7; font-size: 1.1rem; border-bottom: 1px solid rgba(79, 195, 247, 0.3); padding-bottom: 5px; }
+        
+        .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 15px 0; background: rgba(255, 255, 255, 0.05); padding: 10px; border-radius: 8px; }
+        .stat-item { font-size: 0.8rem; color: #aaa; }
+        .stat-value { display: block; color: #fff; font-weight: bold; font-size: 0.9rem; }
+
+        .timeline { margin-top: 20px; position: relative; padding-left: 20px; border-left: 2px solid rgba(0, 255, 136, 0.3); }
+        .timeline-item { margin-bottom: 15px; position: relative; }
+        .timeline-item::before { content: ''; position: absolute; left: -27px; top: 5px; width: 12px; height: 12px; background: #00ff88; border-radius: 50%; box-shadow: 0 0 10px #00ff88; }
+        .timeline-year { font-weight: bold; color: #00ff88; font-size: 0.85rem; }
+        .timeline-event { font-size: 0.85rem; color: #ddd; }
+
+        .close-btn { position: absolute; top: 10px; right: 10px; background: none; border: none; color: #fff; font-size: 1.5rem; cursor: pointer; }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.1); }
+        ::-webkit-scrollbar-thumb { background: rgba(0, 255, 136, 0.3); border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(0, 255, 136, 0.5); }
+
+        .controls {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            display: flex;
+            gap: 10px;
+            z-index: 10;
+        }
+
+        .btn {
+            background: rgba(10, 10, 30, 0.8);
+            border: 1px solid rgba(0, 255, 136, 0.5);
+            color: #fff;
+            padding: 8px 15px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: all 0.3s;
+        }
+
+        .btn:hover { background: #00ff88; color: #000; }
+    </style>
+</head>
+<body>
+    <div id="globeViz"></div>
+
+    <div class="ui-panel left-panel">
+        <h1>🌍 Khám Phá Thế Giới</h1>
+        <input type="text" class="search-box" placeholder="Tìm kiếm quốc gia..." id="searchInput">
+        <div class="country-list" id="countryList">
+            <!-- Danh sách quốc gia sẽ được thêm vào đây bằng JS -->
+        </div>
+    </div>
+
+    <div class="ui-panel right-panel" id="infoPanel">
+        <button class="close-btn" onclick="closeInfo()">&times;</button>
+        <div id="infoContent" class="history-content"></div>
+    </div>
+
+    <div class="controls">
+        <button class="btn" onclick="toggleAutoRotate()">Tự động xoay</button>
+        <button class="btn" onclick="resetView()">Về mặc định</button>
+    </div>
+
+    <script>
+        const countriesData = [
+            {
+                name: "Việt Nam",
+                flag: "🇻🇳",
+                coordinates: [108.277199, 14.058324],
+                capital: "Hà Nội",
+                area: "331,212 km²",
+                population: "98 triệu (2022)",
+                history: "Việt Nam có lịch sử lâu đời bắt đầu từ các triều đại Hùng Vương. Trải qua hơn 1000 năm Bắc thuộc, Việt Nam giành lại độc lập năm 938 với chiến thắng Bạch Đằng của Ngô Quyền. Thời kỳ phong kiến phát triển rực rỡ dưới các triều Lý, Trần, Lê. Cuối thế kỷ 19, Pháp xâm lược và đô hộ. Năm 1945, Cách mạng Tháng Tám thành công, nước Việt Nam Dân chủ Cộng hòa ra đời. Sau 30 năm kháng chiến chống Pháp và Mỹ, đất nước hoàn toàn thống nhất năm 1975.",
+                timeline: [
+                    { year: "2879 TCN", event: "Nhà nước Văn Lang ra đời" },
+                    { year: "938", event: "Ngô Quyền đánh bại quân Nam Hán" },
+                    { year: "1858", event: "Pháp nổ súng xâm lược Đà Nẵng" },
+                    { year: "1945", event: "Tuyên ngôn độc lập ngày 2/9" },
+                    { year: "1975", event: "Giải phóng miền Nam, thống nhất đất nước" }
+                ]
+            },
+            {
+                name: "Hoa Kỳ",
+                flag: "🇺🇸",
+                coordinates: [-95.712891, 37.09024],
+                capital: "Washington, D.C.",
+                area: "9,833,517 km²",
+                population: "332 triệu",
+                history: "Ban đầu là nơi sinh sống của các bộ lạc bản địa. Thế kỷ 16, người Châu Âu bắt đầu di cư đến. Năm 1776, 13 thuộc địa Anh tuyên bố độc lập, dẫn đến chiến tranh giành độc lập. Thế kỷ 19, Hoa Kỳ mở rộng lãnh thổ về phía Tây và trải qua cuộc Nội chiến (1861-1865). Sau Thế chiến II, Hoa Kỳ trở thành siêu cường thế giới.",
+                timeline: [
+                    { year: "1776", event: "Tuyên ngôn Độc lập Hoa Kỳ" },
+                    { year: "1861", event: "Nội chiến Hoa Kỳ bắt đầu" },
+                    { year: "1945", event: "Kết thúc Thế chiến II, vị thế siêu cường" },
+                    { year: "1969", event: "Người Mỹ đầu tiên đặt chân lên Mặt Trăng" }
+                ]
+            },
+            {
+                name: "Trung Quốc",
+                flag: "🇨🇳",
+                coordinates: [104.195397, 35.86166],
+                capital: "Bắc Kinh",
+                area: "9,596,961 km²",
+                population: "1.4 tỷ",
+                history: "Một trong những nền văn minh cổ nhất thế giới. Trải qua nhiều triều đại phong kiến như Tần (thống nhất đất nước), Hán, Đường (thời kỳ hưng thịnh), Minh, Thanh. Năm 1911, Cách mạng Tân Hợi lật đổ chế độ phong kiến. Năm 1949, nước Cộng hòa Nhân dân Trung Hoa được thành lập dưới sự lãnh đạo của Mao Trạch Đông.",
+                timeline: [
+                    { year: "221 TCN", event: "Nhà Tần thống nhất Trung Hoa" },
+                    { year: "1911", event: "Cách mạng Tân Hợi" },
+                    { year: "1949", event: "Thành lập CHND Trung Hoa" },
+                    { year: "1978", event: "Cải cách mở cửa" }
+                ]
+            },
+            {
+                name: "Pháp",
+                flag: "🇫🇷",
+                coordinates: [2.213749, 46.227638],
+                capital: "Paris",
+                area: "643,801 km²",
+                population: "67 triệu",
+                history: "Vùng đất Gaul xưa kia bị Đế chế La Mã xâm chiếm. Thời Trung cổ, Pháp trở thành vương quốc hùng mạnh dưới triều Charlemagne. Năm 1789, Cách mạng Pháp nổ súng lật đổ chế độ quân chủ, thiết lập nền Cộng hòa. Napoleon Bonaparte đưa Pháp thành đế chế thống trị Châu Âu đầu thế kỷ 19.",
+                timeline: [
+                    { year: "843", event: "Hiệp ước Verdun, hình thành Tây Francia" },
+                    { year: "1789", event: "Cách mạng Pháp bùng nổ" },
+                    { year: "1958", event: "Thành lập nền Đệ ngũ Cộng hòa" }
+                ]
+            },
+            {
+                name: "Nhật Bản",
+                flag: "🇯🇵",
+                coordinates: [138.252924, 36.204824],
+                capital: "Tokyo",
+                area: "377,975 km²",
+                population: "125 triệu",
+                history: "Lịch sử bắt đầu từ thời kỳ Jomon. Các gia tộc võ sĩ (Samurai) nắm quyền lực trong thời kỳ Shogun lâu dài. Năm 1868, Minh Trị Duy Tân đưa Nhật Bản từ một nước phong kiến bế quan tỏa cảng trở thành cường quốc công nghiệp. Sau thất bại trong Thế chiến II, Nhật Bản vươn mình trở thành nền kinh tế hàng đầu thế giới.",
+                timeline: [
+                    { year: "660 TCN", event: "Thiên hoàng Jimmu lên ngôi (truyền thuyết)" },
+                    { year: "1868", event: "Minh Trị Duy Tân" },
+                    { year: "1945", event: "Thả bom nguyên tử xuống Hiroshima & Nagasaki" },
+                    { year: "1964", event: "Thế vận hội Tokyo lần thứ nhất" }
+                ]
+            },
+            {
+                name: "Anh",
+                flag: "🇬🇧",
+                coordinates: [-3.435973, 55.378051],
+                capital: "London",
+                area: "242,495 km²",
+                population: "67 triệu",
+                history: "Từng bị La Mã xâm chiếm, sau đó là người Anglo-Saxon và Viking. Năm 1066, người Norman xâm lược. Anh trở thành đế quốc vĩ đại nhất lịch sử (Đế quốc Anh) nhờ Cách mạng Công nghiệp và sức mạnh hải quân, chiếm 1/4 diện tích thế giới vào đầu thế kỷ 20.",
+                timeline: [
+                    { year: "1215", event: "Ký kết Đại Hiến chương Magna Carta" },
+                    { year: "1760", event: "Bắt đầu Cách mạng Công nghiệp" },
+                    { year: "1940", event: "Trận chiến nước Anh trong Thế chiến II" }
+                ]
+            },
+            {
+                name: "Nga",
+                flag: "🇷🇺",
+                coordinates: [105.318756, 61.52401],
+                capital: "Moscow",
+                area: "17,098,242 km²",
+                population: "144 triệu",
+                history: "Bắt đầu từ Kievan Rus'. Sa hoàng Peter Đại đế và Catherine Đại đế mở rộng lãnh thổ thành Đế quốc Nga hùng mạnh. Cách mạng Tháng Mười 1917 lật đổ Sa hoàng, thành lập Liên Xô. Sau khi Liên Xô tan rã năm 1991, Liên bang Nga kế thừa vị thế cường quốc.",
+                timeline: [
+                    { year: "1682", event: "Peter Đại đế lên ngôi" },
+                    { year: "1917", event: "Cách mạng Tháng Mười" },
+                    { year: "1961", event: "Yuri Gagarin vào không gian" },
+                    { year: "1991", event: "Liên Xô tan rã" }
+                ]
+            },
+            {
+                name: "Ấn Độ",
+                flag: "🇮🇳",
+                coordinates: [78.96288, 20.593684],
+                capital: "New Delhi",
+                area: "3,287,263 km²",
+                population: "1.4 tỷ",
+                history: "Nền văn minh lưu vực sông Ấn cổ đại. Nơi ra đời của Phật giáo và Ấn Độ giáo. Bị thực dân Anh đô hộ từ thế kỷ 18. Nhờ cuộc đấu tranh bất bạo động của Mahatma Gandhi, Ấn Độ giành độc lập năm 1947.",
+                timeline: [
+                    { year: "1526", event: "Đế quốc Mughal thành lập" },
+                    { year: "1857", event: "Cuộc nổi dậy Sepoy" },
+                    { year: "1947", event: "Giành độc lập từ thực dân Anh" }
+                ]
+            },
+            {
+                name: "Đức",
+                flag: "🇩🇪",
+                coordinates: [10.451526, 51.165691],
+                capital: "Berlin",
+                area: "357,022 km²",
+                population: "83 triệu",
+                history: "Từng là một phần của Đế chế La Mã Thần thánh. Thống nhất thành Đế quốc Đức năm 1871 dưới thời Bismarck. Thất bại trong hai cuộc Thế chiến. Chia cắt thành Đông và Tây Đức trong Chiến tranh Lạnh và tái thống nhất năm 1990.",
+                timeline: [
+                    { year: "1871", event: "Thống nhất nước Đức" },
+                    { year: "1945", event: "Kết thúc Thế chiến II, chia cắt đất nước" },
+                    { year: "1989", event: "Sụp đổ bức tường Berlin" },
+                    { year: "1990", event: "Tái thống nhất nước Đức" }
+                ]
+            },
+            {
+                name: "Brazil",
+                flag: "🇧🇷",
+                coordinates: [-51.92528, -14.235004],
+                capital: "Brasília",
+                area: "8,515,767 km²",
+                population: "214 triệu",
+                history: "Người Bồ Đào Nha tìm thấy năm 1500. Trở thành thuộc địa khai thác gỗ và đường. Năm 1822 giành độc lập và trở thành Đế chế Brazil trước khi chuyển sang nền Cộng hòa năm 1889.",
+                timeline: [
+                    { year: "1500", event: "Pedro Álvares Cabral đến Brazil" },
+                    { year: "1822", event: "Tuyên bố độc lập từ Bồ Đào Nha" },
+                    { year: "1960", event: "Thủ đô Brasília được khánh thành" }
+                ]
+            },
+            {
+                name: "Ai Cập",
+                flag: "🇪🇬",
+                coordinates: [30.802498, 26.820553],
+                capital: "Cairo",
+                area: "1,001,450 km²",
+                population: "109 triệu",
+                history: "Nền văn minh sông Nile rực rỡ với các Pharaoh và Kim tự tháp. Từng bị Ba Tư, Hy Lạp (Alexander Đại đế), La Mã xâm chiếm. Sau đó thuộc thế giới Hồi giáo và từng là thuộc địa Anh trước khi giành độc lập hoàn toàn năm 1953.",
+                timeline: [
+                    { year: "3100 TCN", event: "Vua Menes thống nhất Ai Cập" },
+                    { year: "2560 TCN", event: "Hoàn thành Kim tự tháp Giza" },
+                    { year: "1953", event: "Tuyên bố nền Cộng hòa" }
+                ]
+            },
+            {
+                name: "Úc",
+                flag: "🇦🇺",
+                coordinates: [133.775136, -25.274398],
+                capital: "Canberra",
+                area: "7,692,024 km²",
+                population: "26 triệu",
+                history: "Nơi cư ngụ của thổ dân Úc hơn 50,000 năm. Thuyền trưởng James Cook tuyên bố chủ quyền cho Anh năm 1770. Ban đầu là nơi lưu đày phạm nhân của Anh. Liên bang Úc thành lập năm 1901.",
+                timeline: [
+                    { year: "1788", event: "Hạm đội thứ nhất đến Sydney Cove" },
+                    { year: "1851", event: "Cơn sốt vàng bắt đầu" },
+                    { year: "1901", event: "Thành lập Liên bang Úc" }
+                ]
+            }
+        ];
+
+        let world;
+        let isAutoRotating = true;
+
+        function initGlobe() {
+            world = Globe()
+                (document.getElementById('globeViz'))
+                .globeImageUrl('//unpkg.com/three-globe/example/img/earth-blue-marble.jpg')
+                .bumpImageUrl('//unpkg.com/three-globe/example/img/earth-topology.png')
+                .backgroundImageUrl('//unpkg.com/three-globe/example/img/night-sky.png')
+                .labelsData(countriesData)
+                .labelLat(d => d.coordinates[1])
+                .labelLng(d => d.coordinates[0])
+                .labelText(d => d.name)
+                .labelSize(1.5)
+                .labelDotRadius(0.5)
+                .labelColor(() => '#00ff88')
+                .labelResolution(2)
+                .onLabelClick(d => showCountryInfo(d))
+                .onGlobeClick(() => closeInfo());
+
+            world.controls().autoRotate = true;
+            world.controls().autoRotateSpeed = 0.5;
+            
+            // Render country list
+            renderCountryList(countriesData);
+        }
+
+        function renderCountryList(data) {
+            const list = document.getElementById('countryList');
+            list.innerHTML = '';
+            data.forEach(country => {
+                const item = document.createElement('div');
+                item.className = 'country-item';
+                item.innerHTML = `<span class="country-flag">${country.flag}</span> <span>${country.name}</span>`;
+                item.onclick = () => {
+                    showCountryInfo(country);
+                    world.pointOfView({ lat: country.coordinates[1], lng: country.coordinates[0], altitude: 2 }, 1000);
+                };
+                list.appendChild(item);
+            });
+        }
+
+        function showCountryInfo(country) {
+            const panel = document.getElementById('infoPanel');
+            const content = document.getElementById('infoContent');
+            
+            let timelineHtml = country.timeline.map(item => `
+                <div class="timeline-item">
+                    <div class="timeline-year">${item.year}</div>
+                    <div class="timeline-event">${item.event}</div>
+                </div>
+            `).join('');
+
+            content.innerHTML = `
+                <h2>${country.flag} ${country.name}</h2>
+                <div class="stat-grid">
+                    <div class="stat-item">Thủ đô<span class="stat-value">${country.capital}</span></div>
+                    <div class="stat-item">Diện tích<span class="stat-value">${country.area}</span></div>
+                    <div class="stat-item">Dân số<span class="stat-value">${country.population}</span></div>
+                </div>
+                <h3>Lịch sử hình thành</h3>
+                <p>${country.history}</p>
+                <h3>Dòng thời gian</h3>
+                <div class="timeline">${timelineHtml}</div>
+            `;
+            
+            panel.style.display = 'block';
+            world.controls().autoRotate = false;
+            isAutoRotating = false;
+        }
+
+        function closeInfo() {
+            document.getElementById('infoPanel').style.display = 'none';
+            if (isAutoRotating) {
+                world.controls().autoRotate = true;
+            }
+        }
+
+        function toggleAutoRotate() {
+            isAutoRotating = !isAutoRotating;
+            world.controls().autoRotate = isAutoRotating;
+        }
+
+        function resetView() {
+            world.pointOfView({ lat: 0, lng: 0, altitude: 2.5 }, 1000);
+        }
+
+        // Search functionality
+        document.getElementById('searchInput').addEventListener('input', (e) => {
+            const term = e.target.value.toLowerCase();
+            const filtered = countriesData.filter(c => 
+                c.name.toLowerCase().includes(term) || 
+                c.capital.toLowerCase().includes(term)
+            );
+            renderCountryList(filtered);
+        });
+
+        window.addEventListener('resize', () => {
+            world.width(window.innerWidth);
+            world.height(window.innerHeight);
+        });
+
+        initGlobe();
+    </script>
+</body>
+</html>
